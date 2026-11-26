@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{% block title %}Face Recognition Attendance System{% endblock %}</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+    {% block extra_head %}{% endblock %}
+</head>
+<body>
+    <!-- Simple Header Navigation -->
+    <header>
+        <div class="nav-container">
+            <a href="{{ url_for('index') }}" class="brand-title">Face Attendance System</a>
+            <div class="nav-links">
+                <a href="{{ url_for('index') }}" class="nav-item {% if request.path == '/' %}active{% endif %}">Dashboard</a>
+                <a href="{{ url_for('attendance') }}" class="nav-item {% if request.path == '/attendance' %}active{% endif %}">Mark Attendance</a>
+                <a href="{{ url_for('register') }}" class="nav-item {% if request.path == '/register' %}active{% endif %}">Register Face</a>
+                <a href="{{ url_for('records') }}" class="nav-item {% if request.path == '/records' %}active{% endif %}">Records</a>
+                <a href="{{ url_for('users') }}" class="nav-item {% if request.path == '/users' %}active{% endif %}">Users List</a>
+            </div>
+        </div>
+    </header>
+
+    <!-- Main Body Container -->
+    <main class="container">
+        {% block content %}{% endblock %}
+    </main>
+
+    <!-- Simple Toast Container -->
+    <div id="toast-container" class="toast-box"></div>
+
+    <script src="{{ url_for('static', filename='js/main.js') }}"></script>
+    {% block extra_scripts %}{% endblock %}
+</body>
+</html>

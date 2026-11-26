@@ -1,0 +1,104 @@
+{% extends "base.html" %}
+
+{% block title %}Dashboard - Face Recognition Attendance System{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <div>
+        <h1 class="page-title">Dashboard</h1>
+        <p class="page-desc">Daily attendance status and summary</p>
+    </div>
+    <div class="page-header-actions">
+        <a href="{{ url_for('attendance') }}" class="btn btn-primary">Take Attendance</a>
+        <a href="{{ url_for('register') }}" class="btn btn-success">+ New Registration</a>
+    </div>
+</div>
+
+{% if not is_trained %}
+<div class="alert alert-warning">
+    <strong>Notice:</strong> Face Recognition Model is not trained yet. Please register at least one student or employee face.
+</div>
+{% endif %}
+
+<!-- Stats Row -->
+<div class="stats-row">
+    <div class="stat-box">
+        <div class="stat-title">Total Registered</div>
+        <div class="stat-number">{{ stats.total_users }}</div>
+    </div>
+
+    <div class="stat-box green">
+        <div class="stat-title">Present Today</div>
+        <div class="stat-number">{{ stats.present_today }}</div>
+    </div>
+
+    <div class="stat-box orange">
+        <div class="stat-title">Absent Today</div>
+        <div class="stat-number">{{ stats.absent_today }}</div>
+    </div>
+
+    <div class="stat-box teal">
+        <div class="stat-title">Attendance Rate</div>
+        <div class="stat-number">{{ stats.attendance_rate }}%</div>
+    </div>
+</div>
+
+<div class="grid-2-1">
+    <!-- Today Attendance Table -->
+    <div class="card">
+        <div class="card-title">
+            <span>Today's Attendance ({{ stats.today_date }})</span>
+            <a href="{{ url_for('records') }}" style="font-size: 13px; color: #3498db; text-decoration: none;">View All</a>
+        </div>
+
+        <div class="table-container">
+            <table>
+                <thead>
+                    <tr>
+                        <th>Roll / ID</th>
+                        <th>Name</th>
+                        <th>Department</th>
+                        <th>Time</th>
+                        <th>Status</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for r in records %}
+                    <tr>
+                        <td><strong>{{ r.user_code }}</strong></td>
+                        <td>{{ r.name }}</td>
+                        <td>{{ r.department }}</td>
+                        <td>{{ r.time }}</td>
+                        <td><span class="badge badge-success">Present</span></td>
+                    </tr>
+                    {% else %}
+                    <tr>
+                        <td colspan="5" style="text-align: center; color: #888888; padding: 25px;">
+                            No attendance records marked yet today.
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <!-- Quick Links Box -->
+    <div class="card">
+        <div class="card-title">Quick Actions</div>
+        <div style="display: flex; flex-direction: column; gap: 8px;">
+            <a href="{{ url_for('attendance') }}" class="btn btn-primary" style="justify-content: flex-start;">1. Open Attendance Camera</a>
+            <a href="{{ url_for('register') }}" class="btn btn-default" style="justify-content: flex-start;">2. Add New Face Profile</a>
+            <a href="{{ url_for('records') }}" class="btn btn-default" style="justify-content: flex-start;">3. View Attendance Records</a>
+            <a href="{{ url_for('export_csv') }}" class="btn btn-default" style="justify-content: flex-start;">4. Download Excel CSV</a>
+            <button onclick="retrainModel()" class="btn btn-default" style="justify-content: flex-start;">5. Retrain AI Model</button>
+        </div>
+
+        <div style="margin-top: 15px; font-size: 12px; color: #666666; background: #fafafa; padding: 10px; border: 1px solid #eeeeee; border-radius: 3px;">
+            <strong>Engine:</strong> OpenCV SFace (Deep Learning)<br>
+            <strong>Detector:</strong> YuNet Neural Network<br>
+            <strong>Matching:</strong> Strict Cosine Similarity
+        </div>
+    </div>
+</div>
+{% endblock %}

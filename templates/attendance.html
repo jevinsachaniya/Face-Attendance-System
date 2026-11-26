@@ -1,0 +1,247 @@
+{% extends "base.html" %}
+
+{% block title %}Mark Attendance - Face Recognition Attendance System{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <div>
+        <h1 class="page-title">Face Attendance</h1>
+        <p class="page-desc">Position your face in front of the camera</p>
+    </div>
+    <div class="page-header-actions">
+        <button id="btn-mode-server" class="btn btn-primary" onclick="switchCameraMode('server')">Server Camera</button>
+        <button id="btn-mode-browser" class="btn btn-default" onclick="switchCameraMode('browser')">Browser Webcam</button>
+    </div>
+</div>
+
+<!-- Simple Alert Banner on Success -->
+<div id="attendance-alert-banner" class="alert alert-success" style="display: none;">
+    <strong>Success!</strong> Attendance marked for <span id="alert-name" style="font-weight: bold;"></span> (<span id="alert-code"></span>) at <span id="alert-time"></span>.
+</div>
+
+<div class="grid-1-5-1">
+    <!-- Camera Viewport Card -->
+    <div class="card">
+        <div class="card-title">
+            <span id="camera-status-label">Camera Feed (Active)</span>
+            <span style="font-size: 12px; color: #777777;">SFace AI</span>
+        </div>
+
+        <div class="camera-box">
+            <!-- Server Camera Stream -->
+            <img id="server-stream-img" src="{{ url_for('video_feed') }}" alt="Webcam Stream" style="display: block;">
+
+            <!-- Browser Webcam Elements -->
+            <video id="browser-webcam-video" autoplay playsinline muted style="display: none;"></video>
+            <canvas id="browser-overlay-canvas" style="display: none; position: absolute; inset: 0;"></canvas>
+        </div>
+
+        <div style="margin-top: 12px; display: flex; justify-content: space-between; align-items: center; font-size: 13px; color: #666666; flex-wrap: wrap; gap: 8px;">
+            <span>Face detection and attendance marking is automatic.</span>
+            <button onclick="retrainModel()" class="btn btn-default" style="font-size: 12px; padding: 4px 10px; min-height: 28px;">Retrain</button>
+        </div>
+    </div>
+
+    <!-- Today's Attendance List -->
+    <div class="card">
+        <div class="card-title">
+            <span>Today's Present</span>
+            <span id="live-count-badge" class="badge badge-success">{{ records|length }} Present</span>
+        </div>
+
+        <div class="table-container" style="max-height: 420px; overflow-y: auto;">
+            <table>
+                <thead>
+                    <tr>
+                        <th>ID</th>
+                        <th>Name</th>
+                        <th>Time</th>
+                    </tr>
+                </thead>
+                <tbody id="attendance-tbody">
+                    {% for r in records %}
+                    <tr id="row-{{ r.user_code }}">
+                        <td><strong>{{ r.user_code }}</strong></td>
+                        <td>{{ r.name }}</td>
+                        <td>{{ r.time }}</td>
+                    </tr>
+                    {% else %}
+                    <tr id="empty-row">
+                        <td colspan="3" style="text-align: center; color: #888888; padding: 30px;">
+                            No one marked yet today.
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+let currentMode = 'server';
+let browserStream = null;
+let browserInterval = null;
+let knownCodesSet = new Set();
+
+document.querySelectorAll('#attendance-tbody tr').forEach(row => {
+    if (row.id && row.id.startsWith('row-')) {
+        knownCodesSet.add(row.id.replace('row-', ''));
+    }
+});
+
+function handleRecognitionSuccess(event) {
+    sfx.playSuccess();
+    
+    const banner = document.getElementById('attendance-alert-banner');
+    document.getElementById('alert-name').textContent = event.name;
+    document.getElementById('alert-code').textContent = event.user_code;
+    document.getElementById('alert-time').textContent = event.time;
+    banner.style.display = 'block';
+
+    showToast(`Attendance marked: ${event.name} (${event.user_code})`, "success");
+
+    if (!knownCodesSet.has(event.user_code)) {
+        knownCodesSet.add(event.user_code);
+        const emptyRow = document.getElementById('empty-row');
+        if (emptyRow) emptyRow.remove();
+
+        const tbody = document.getElementById('attendance-tbody');
+        const newRow = document.createElement('tr');
+        newRow.id = `row-${event.user_code}`;
+        newRow.style.backgroundColor = '#d4edda';
+        newRow.innerHTML = `
+            <td><strong>${event.user_code}</strong></td>
+            <td>${event.name}</td>
+            <td>${event.time}</td>
+        `;
+        tbody.prepend(newRow);
+
+        document.getElementById('live-count-badge').textContent = `${knownCodesSet.size} Present`;
+
+        setTimeout(() => {
+            newRow.style.backgroundColor = '';
+        }, 2000);
+    }
+}
+
+// Poll server events
+setInterval(async () => {
+    if (currentMode !== 'server') return;
+    try {
+        const res = await fetch('/api/latest_events');
+        const events = await res.json();
+        if (events && events.length > 0) {
+            events.forEach(ev => {
+                if (ev.is_new) handleRecognitionSuccess(ev);
+            });
+        }
+    } catch (e) {}
+}, 1200);
+
+async function switchCameraMode(mode) {
+    currentMode = mode;
+    const serverBtn = document.getElementById('btn-mode-server');
+    const browserBtn = document.getElementById('btn-mode-browser');
+    const serverImg = document.getElementById('server-stream-img');
+    const browserVideo = document.getElementById('browser-webcam-video');
+    const browserCanvas = document.getElementById('browser-overlay-canvas');
+    const statusLabel = document.getElementById('camera-status-label');
+
+    if (mode === 'browser') {
+        serverBtn.className = 'btn btn-default';
+        browserBtn.className = 'btn btn-primary';
+
+        serverImg.style.display = 'none';
+        browserVideo.style.display = 'block';
+        browserCanvas.style.display = 'block';
+        statusLabel.textContent = 'Browser Webcam (Active)';
+
+        try {
+            browserStream = await navigator.mediaDevices.getUserMedia({
+                video: { width: { ideal: 640 }, height: { ideal: 480 }, facingMode: 'user' },
+                audio: false
+            });
+            browserVideo.srcObject = browserStream;
+            startBrowserProcessor();
+            showToast("Switched to browser camera", "info");
+        } catch (err) {
+            showToast("Camera error: " + err.message, "error");
+            switchCameraMode('server');
+        }
+    } else {
+        browserBtn.className = 'btn btn-default';
+        serverBtn.className = 'btn btn-primary';
+
+        if (browserStream) {
+            browserStream.getTracks().forEach(t => t.stop());
+            browserStream = null;
+        }
+        if (browserInterval) clearInterval(browserInterval);
+
+        browserVideo.style.display = 'none';
+        browserCanvas.style.display = 'none';
+        serverImg.style.display = 'block';
+        serverImg.src = "{{ url_for('video_feed') }}?" + new Date().getTime();
+        statusLabel.textContent = 'Server Camera (Active)';
+    }
+}
+
+function startBrowserProcessor() {
+    const video = document.getElementById('browser-webcam-video');
+    const canvas = document.getElementById('browser-overlay-canvas');
+    const ctx = canvas.getContext('2d');
+
+    const offscreen = document.createElement('canvas');
+    offscreen.width = 640;
+    offscreen.height = 480;
+    const offCtx = offscreen.getContext('2d');
+
+    browserInterval = setInterval(async () => {
+        if (video.videoWidth === 0) return;
+        canvas.width = video.videoWidth;
+        canvas.height = video.videoHeight;
+        offscreen.width = video.videoWidth;
+        offscreen.height = video.videoHeight;
+
+        offCtx.drawImage(video, 0, 0, offscreen.width, offscreen.height);
+        const dataUrl = offscreen.toDataURL('image/jpeg', 0.7);
+
+        try {
+            const res = await fetch('/api/recognize_frame_browser', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ image: dataUrl })
+            });
+            const data = await res.json();
+            
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+            if (data.success && data.faces) {
+                data.faces.forEach(face => {
+                    ctx.strokeStyle = face.is_known ? '#27ae60' : '#e74c3c';
+                    ctx.lineWidth = 2;
+                    ctx.strokeRect(face.x, face.y, face.w, face.h);
+
+                    ctx.fillStyle = face.is_known ? '#27ae60' : '#e74c3c';
+                    ctx.fillRect(face.x, face.y + face.h, face.w, 24);
+
+                    ctx.fillStyle = '#ffffff';
+                    ctx.font = '13px Arial';
+                    const text = face.is_known ? `${face.name}` : 'Unknown';
+                    ctx.fillText(text, face.x + 4, face.y + face.h + 17);
+                });
+            }
+
+            if (data.events && data.events.length > 0) {
+                data.events.forEach(ev => {
+                    if (ev.is_new) handleRecognitionSuccess(ev);
+                });
+            }
+        } catch (e) {}
+    }, 500);
+}
+</script>
+{% endblock %}

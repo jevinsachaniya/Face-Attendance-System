@@ -1,0 +1,83 @@
+{% extends "base.html" %}
+
+{% block title %}Attendance Records - Face Recognition Attendance System{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <div>
+        <h1 class="page-title">Attendance Records</h1>
+        <p class="page-desc">List of all past attendance entries</p>
+    </div>
+    <div class="page-header-actions">
+        <a href="{{ url_for('export_csv', date=date_filter) }}" class="btn btn-primary">Download CSV</a>
+        <button onclick="window.print()" class="btn btn-default">Print</button>
+    </div>
+</div>
+
+<!-- Search & Filter Card -->
+<div class="card" style="padding: 12px 15px;">
+    <form method="GET" action="{{ url_for('records') }}" style="display: flex; gap: 12px; align-items: flex-end; flex-wrap: wrap;">
+        <div style="flex: 2; min-width: 200px; width: 100%;">
+            <label class="form-label" style="font-size: 12px;">Search (Name / Roll No / Dept):</label>
+            <input type="text" name="search" value="{{ search }}" class="form-control" placeholder="Search keyword...">
+        </div>
+
+        <div style="flex: 1; min-width: 150px; width: 100%;">
+            <label class="form-label" style="font-size: 12px;">Filter Date:</label>
+            <input type="date" name="date" value="{{ date_filter }}" class="form-control">
+        </div>
+
+        <div style="display: flex; gap: 8px; width: auto;">
+            <button type="submit" class="btn btn-primary">Search</button>
+            {% if date_filter or search %}
+            <a href="{{ url_for('records') }}" class="btn btn-default">Reset</a>
+            {% endif %}
+        </div>
+    </form>
+</div>
+
+<!-- Records Table Card -->
+<div class="card">
+    <div class="card-title">
+        <span>Records Found: {{ records|length }}</span>
+        {% if date_filter %}
+        <span style="font-size: 12px; color: #555;">Date: {{ date_filter }}</span>
+        {% endif %}
+    </div>
+
+    <div class="table-container">
+        <table>
+            <thead>
+                <tr>
+                    <th style="width: 50px;">#</th>
+                    <th>Roll / ID</th>
+                    <th>Name</th>
+                    <th>Department</th>
+                    <th>Date</th>
+                    <th>Time</th>
+                    <th>Status</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for r in records %}
+                <tr>
+                    <td>{{ loop.index }}</td>
+                    <td><strong>{{ r.user_code }}</strong></td>
+                    <td>{{ r.name }}</td>
+                    <td>{{ r.department or '-' }}</td>
+                    <td>{{ r.date }}</td>
+                    <td>{{ r.time }}</td>
+                    <td><span class="badge badge-success">{{ r.status }}</span></td>
+                </tr>
+                {% else %}
+                <tr>
+                    <td colspan="7" style="text-align: center; padding: 30px; color: #888;">
+                        No records found.
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}

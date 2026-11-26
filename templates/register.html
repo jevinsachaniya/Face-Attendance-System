@@ -1,0 +1,238 @@
+{% extends "base.html" %}
+
+{% block title %}Register Face - Face Recognition Attendance System{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <div>
+        <h1 class="page-title">Register New Face</h1>
+        <p class="page-desc">Add a new person to the biometric database</p>
+    </div>
+    <div class="page-header-actions">
+        <a href="{{ url_for('users') }}" class="btn btn-default">View Registered Users</a>
+    </div>
+</div>
+
+<div class="grid-1-1">
+    <!-- Registration Form -->
+    <div class="card">
+        <div class="card-title">User Registration Form</div>
+
+        <form id="register-form" onsubmit="event.preventDefault();">
+            <div class="form-group">
+                <label class="form-label" for="user_code">Roll Number / User ID *</label>
+                <input type="text" id="user_code" class="form-control" placeholder="e.g. 101 or EMP01" required>
+            </div>
+
+            <div class="form-group">
+                <label class="form-label" for="full_name">Student / Employee Name *</label>
+                <input type="text" id="full_name" class="form-control" placeholder="e.g. Rahul Sharma" required>
+            </div>
+
+            <div class="form-group">
+                <label class="form-label" for="department">Department / Branch</label>
+                <input type="text" id="department" class="form-control" placeholder="e.g. Computer Science">
+            </div>
+
+            <div class="form-group">
+                <label class="form-label">Select Camera Source</label>
+                <div style="display: flex; gap: 10px; flex-wrap: wrap;">
+                    <button type="button" id="method-server" class="btn btn-primary" style="flex: 1;" onclick="selectMethod('server')">Server Camera</button>
+                    <button type="button" id="method-browser" class="btn btn-default" style="flex: 1;" onclick="selectMethod('browser')">Browser Webcam</button>
+                </div>
+            </div>
+
+            <div style="margin-top: 20px;">
+                <button type="button" id="btn-start-capture" class="btn btn-success" style="width: 100%; padding: 12px;" onclick="startRegistration()">
+                    Capture Photos & Save
+                </button>
+            </div>
+        </form>
+
+        <!-- Progress Box -->
+        <div id="status-card" style="display: none; margin-top: 15px; padding: 12px; background: #f9f9f9; border: 1px solid #ddd; border-radius: 4px;">
+            <div style="display: flex; justify-content: space-between; font-size: 13px; font-weight: bold; margin-bottom: 5px;">
+                <span id="status-title">Capturing...</span>
+                <span id="status-percent">0%</span>
+            </div>
+            <div class="progress">
+                <div id="progress-bar" class="progress-bar"></div>
+            </div>
+            <div id="status-desc" style="font-size: 12px; color: #666;">Look straight into the camera...</div>
+        </div>
+    </div>
+
+    <!-- Camera Preview Card -->
+    <div class="card">
+        <div class="card-title">Live Camera Preview</div>
+
+        <div class="camera-box">
+            <img id="reg-server-stream" src="{{ url_for('video_feed_register') }}" alt="Camera Stream" style="display: block;">
+            <video id="reg-browser-video" autoplay playsinline muted style="display: none;"></video>
+            <canvas id="reg-hidden-canvas" style="display: none;"></canvas>
+        </div>
+
+        <div style="margin-top: 12px; font-size: 12px; color: #777;">
+            Note: System automatically extracts 128-D SFace biometric vectors and trains itself.
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+let captureMethod = 'server';
+let browserStream = null;
+
+function selectMethod(method) {
+    captureMethod = method;
+    const serverBtn = document.getElementById('method-server');
+    const browserBtn = document.getElementById('method-browser');
+    const serverStream = document.getElementById('reg-server-stream');
+    const browserVideo = document.getElementById('reg-browser-video');
+
+    if (method === 'browser') {
+        serverBtn.className = 'btn btn-default';
+        browserBtn.className = 'btn btn-primary';
+
+        serverStream.style.display = 'none';
+        browserVideo.style.display = 'block';
+
+        initBrowserCamera();
+    } else {
+        browserBtn.className = 'btn btn-default';
+        serverBtn.className = 'btn btn-primary';
+
+        if (browserStream) {
+            browserStream.getTracks().forEach(t => t.stop());
+            browserStream = null;
+        }
+
+        browserVideo.style.display = 'none';
+        serverStream.style.display = 'block';
+        serverStream.src = "{{ url_for('video_feed_register') }}?" + new Date().getTime();
+    }
+}
+
+async function initBrowserCamera() {
+    try {
+        browserStream = await navigator.mediaDevices.getUserMedia({
+            video: { width: 640, height: 480, facingMode: 'user' },
+            audio: false
+        });
+        document.getElementById('reg-browser-video').srcObject = browserStream;
+        showToast("Browser camera ready", "info");
+    } catch (e) {
+        showToast("Cannot open camera: " + e.message, "error");
+        selectMethod('server');
+    }
+}
+
+async function startRegistration() {
+    const userCode = document.getElementById('user_code').value.trim();
+    const fullName = document.getElementById('full_name').value.trim();
+    const department = document.getElementById('department').value.trim();
+
+    if (!userCode || !fullName) {
+        alert("Please enter ID and Name!");
+        return;
+    }
+
+    const captureBtn = document.getElementById('btn-start-capture');
+    captureBtn.disabled = true;
+    captureBtn.textContent = 'Please wait, capturing...';
+
+    const statusCard = document.getElementById('status-card');
+    const progressBar = document.getElementById('progress-bar');
+    const statusTitle = document.getElementById('status-title');
+    const statusPercent = document.getElementById('status-percent');
+    const statusDesc = document.getElementById('status-desc');
+
+    statusCard.style.display = 'block';
+    progressBar.style.width = '20%';
+    statusPercent.textContent = '20%';
+    statusTitle.textContent = 'Capturing photos...';
+
+    if (captureMethod === 'server') {
+        try {
+            const res = await fetch('/api/capture_from_camera', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ user_code: userCode, name: fullName, department: department })
+            });
+            const data = await res.json();
+
+            if (data.success) {
+                progressBar.style.width = '100%';
+                statusPercent.textContent = '100%';
+                statusTitle.textContent = 'Done!';
+                statusDesc.textContent = data.message;
+                alert(data.message);
+                window.location.href = "{{ url_for('users') }}";
+            } else {
+                alert("Error: " + data.message);
+                captureBtn.disabled = false;
+                captureBtn.textContent = 'Capture Photos & Save';
+            }
+        } catch (e) {
+            alert("Server Error: " + e.message);
+            captureBtn.disabled = false;
+            captureBtn.textContent = 'Capture Photos & Save';
+        }
+    } else {
+        const video = document.getElementById('reg-browser-video');
+        const canvas = document.getElementById('reg-hidden-canvas');
+        canvas.width = 640;
+        canvas.height = 480;
+        const ctx = canvas.getContext('2d');
+
+        const frames = [];
+        const totalFrames = 25;
+
+        for (let i = 1; i <= totalFrames; i++) {
+            ctx.drawImage(video, 0, 0, 640, 480);
+            frames.push(canvas.toDataURL('image/jpeg', 0.8));
+            
+            const pct = Math.round((i / totalFrames) * 80);
+            progressBar.style.width = `${pct}%`;
+            statusPercent.textContent = `${pct}%`;
+            statusTitle.textContent = `Photo ${i} of ${totalFrames}...`;
+            await new Promise(r => setTimeout(r, 100));
+        }
+
+        statusTitle.textContent = 'Training SFace Model...';
+        progressBar.style.width = '90%';
+
+        try {
+            const res = await fetch('/api/register_browser_samples', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    user_code: userCode,
+                    name: fullName,
+                    department: department,
+                    frames: frames
+                })
+            });
+            const data = await res.json();
+
+            if (data.success) {
+                progressBar.style.width = '100%';
+                statusPercent.textContent = '100%';
+                statusTitle.textContent = 'Complete!';
+                alert(data.message);
+                window.location.href = "{{ url_for('users') }}";
+            } else {
+                alert("Error: " + data.message);
+                captureBtn.disabled = false;
+                captureBtn.textContent = 'Capture Photos & Save';
+            }
+        } catch (e) {
+            alert("Error: " + e.message);
+            captureBtn.disabled = false;
+            captureBtn.textContent = 'Capture Photos & Save';
+        }
+    }
+}
+</script>
+{% endblock %}

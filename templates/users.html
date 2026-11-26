@@ -1,0 +1,60 @@
+{% extends "base.html" %}
+
+{% block title %}Users List - Face Recognition Attendance System{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <div>
+        <h1 class="page-title">Registered Users</h1>
+        <p class="page-desc">List of all students/employees registered in database</p>
+    </div>
+    <div class="page-header-actions">
+        <a href="{{ url_for('register') }}" class="btn btn-success">+ Add Face</a>
+        <button onclick="retrainModel()" class="btn btn-primary">Retrain Model</button>
+    </div>
+</div>
+
+<div class="card">
+    <div class="card-title">
+        <span>All Registered Members (Total: {{ users|length }})</span>
+    </div>
+
+    {% if users|length > 0 %}
+    <div class="table-container">
+        <table>
+            <thead>
+                <tr>
+                    <th style="width: 65px;">Photo</th>
+                    <th>Roll / ID</th>
+                    <th>Name</th>
+                    <th>Department</th>
+                    <th>Registered Date</th>
+                    <th style="width: 90px;">Action</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for u in users %}
+                <tr>
+                    <td>
+                        <img src="{{ url_for('user_photo', user_id=u.id) }}" alt="Photo" style="width: 44px; height: 44px; object-fit: cover; border: 1px solid #ccc; border-radius: 3px; display: block;" onerror="this.src='https://via.placeholder.com/44?text=Face'">
+                    </td>
+                    <td><strong>{{ u.user_code }}</strong></td>
+                    <td>{{ u.name }}</td>
+                    <td>{{ u.department or '-' }}</td>
+                    <td>{{ u.created_at[:10] }}</td>
+                    <td>
+                        <button onclick="deleteUser({{ u.id }}, '{{ u.name }}')" class="btn btn-danger" style="padding: 4px 8px; font-size: 12px; min-height: 28px;">Delete</button>
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% else %}
+    <div style="text-align: center; padding: 40px; color: #888;">
+        <p style="margin-bottom: 15px;">No users registered yet.</p>
+        <a href="{{ url_for('register') }}" class="btn btn-primary">Register First User</a>
+    </div>
+    {% endif %}
+</div>
+{% endblock %}
