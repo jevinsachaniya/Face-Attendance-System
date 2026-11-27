@@ -13,11 +13,15 @@ from face_engine import engine
 from camera import camera
 
 app = Flask(__name__)
-app.secret_key = "face_attendance_secret_key_2026"
+app.secret_key = os.environ.get("SECRET_KEY", "face_attendance_secret_key_2026")
 
 database.init_db()
 
 latest_events = []
+
+@app.route('/health')
+def health():
+    return jsonify({"status": "ok", "model_trained": engine.is_trained}), 200
 
 @app.route('/')
 def index():
@@ -78,8 +82,23 @@ def export_csv():
 
 # ----------------- Video Streaming -----------------
 
+def _no_camera_frame():
+    """Creates a placeholder JPEG when server has no physical webcam (e.g., on Render)."""
+    img = np.zeros((480, 640, 3), dtype=np.uint8)
+    cv2.putText(img, "No Server Camera Detected", (130, 220),
+                cv2.FONT_HERSHEY_SIMPLEX, 0.9, (255, 255, 255), 2)
+    cv2.putText(img, "Please use 'Browser Webcam' mode", (115, 265),
+                cv2.FONT_HERSHEY_SIMPLEX, 0.75, (0, 215, 255), 2)
+    _, buf = cv2.imencode('.jpg', img)
+    return buf.tobytes()
+
 def generate_attendance_stream():
-    camera.start()
+    if not camera.start():
+        frame_bytes = _no_camera_frame()
+        yield (b'--frame\r\n'
+               b'Content-Type: image/jpeg\r\n\r\n' + frame_bytes + b'\r\n')
+        return
+
     global latest_events
     
     while True:
@@ -105,7 +124,12 @@ def video_feed():
                     mimetype='multipart/x-mixed-replace; boundary=frame')
 
 def generate_registration_stream():
-    camera.start()
+    if not camera.start():
+        frame_bytes = _no_camera_frame()
+        yield (b'--frame\r\n'
+               b'Content-Type: image/jpeg\r\n\r\n' + frame_bytes + b'\r\n')
+        return
+
     while True:
         frame = camera.get_raw_frame()
         if frame is None:
@@ -158,7 +182,12 @@ def api_capture_from_camera():
     if not success:
         return jsonify({"success": False, "message": msg})
 
-    camera.start()
+    if not camera.start():
+        database.delete_user(user_id)
+        return jsonify({
+            "success": False,
+            "message": "No server camera detected. Please switch to 'Browser Webcam' mode."
+        })
     time.sleep(0.5)
 
     captured = 0
@@ -293,8 +322,10 @@ def api_delete_user(user_id):
     return jsonify({"success": success, "message": msg})
 
 if __name__ == '__main__':
+    port = int(os.environ.get("PORT", 5000))
+    debug = os.environ.get("FLASK_DEBUG", "false").lower() == "true"
     print("\n" + "="*60)
     print("   FACE RECOGNITION ATTENDANCE SYSTEM (SFACE AI)")
-    print("   Server running on http://127.0.0.1:5000")
+    print(f"   Server running on http://0.0.0.0:{port}")
     print("="*60 + "\n")
-    app.run(host='0.0.0.0', port=5000, debug=True)
+    app.run(host='0.0.0.0', port=port, debug=debug)

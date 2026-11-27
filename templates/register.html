@@ -234,5 +234,13 @@ async function startRegistration() {
         }
     }
 }
+
+// Automatically switch to Browser Webcam when hosted on cloud (e.g. Render)
+document.addEventListener('DOMContentLoaded', () => {
+    const host = window.location.hostname;
+    if (host !== 'localhost' && host !== '127.0.0.1') {
+        selectMethod('browser');
+    }
+});
 </script>
 {% endblock %}
