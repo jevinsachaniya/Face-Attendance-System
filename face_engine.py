@@ -281,7 +281,7 @@ class FaceEngine:
                                         "name": name,
                                         "is_new": is_marked_now,
                                         "message": msg,
-                                        "time": record['time'] if record else time.strftime("%I:%M:%S %p"),
+                                        "time": record['time'] if record else database.get_local_now().strftime("%I:%M:%S %p"),
                                         "score": round(best_similarity * 100, 1)
                                     })
                         except Exception as e:

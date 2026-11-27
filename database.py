@@ -1,6 +1,23 @@
 import sqlite3
 import os
-from datetime import datetime
+from datetime import datetime, timezone, timedelta
+
+try:
+    from zoneinfo import ZoneInfo
+except ImportError:
+    ZoneInfo = None
+
+TIMEZONE_NAME = os.environ.get("TIMEZONE", "Asia/Kolkata")
+
+def get_local_now():
+    """Returns current datetime in configured country timezone (default: Asia/Kolkata IST)."""
+    if ZoneInfo is not None:
+        try:
+            return datetime.now(ZoneInfo(TIMEZONE_NAME))
+        except Exception:
+            pass
+    # Fallback to IST (+05:30)
+    return datetime.now(timezone(timedelta(hours=5, minutes=30)))
 
 DB_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'attendance.db')
 
@@ -48,7 +65,7 @@ def add_user(user_code, name, department):
     conn = get_connection()
     cursor = conn.cursor()
     try:
-        now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+        now = get_local_now().strftime("%Y-%m-%d %H:%M:%S")
         cursor.execute(
             "INSERT INTO users (user_code, name, department, created_at) VALUES (?, ?, ?, ?)",
             (user_code.strip(), name.strip(), department.strip(), now)
@@ -118,8 +135,8 @@ def mark_attendance(user_code):
         conn.close()
         return False, "User not found in system", None
     
-    today_str = datetime.now().strftime("%Y-%m-%d")
-    now_time_str = datetime.now().strftime("%I:%M:%S %p")
+    today_str = get_local_now().strftime("%Y-%m-%d")
+    now_time_str = get_local_now().strftime("%I:%M:%S %p")
     
     # Check if already marked today
     cursor.execute("SELECT * FROM attendance WHERE user_code = ? AND date = ?", (user_code, today_str))
@@ -149,7 +166,7 @@ def mark_attendance(user_code):
 def get_today_attendance():
     conn = get_connection()
     cursor = conn.cursor()
-    today_str = datetime.now().strftime("%Y-%m-%d")
+    today_str = get_local_now().strftime("%Y-%m-%d")
     cursor.execute("SELECT * FROM attendance WHERE date = ? ORDER BY id DESC", (today_str,))
     rows = cursor.fetchall()
     conn.close()
@@ -181,7 +198,7 @@ def get_dashboard_stats():
     conn = get_connection()
     cursor = conn.cursor()
     
-    today_str = datetime.now().strftime("%Y-%m-%d")
+    today_str = get_local_now().strftime("%Y-%m-%d")
     
     # Total registered users
     cursor.execute("SELECT COUNT(*) as total_users FROM users")
@@ -206,5 +223,5 @@ def get_dashboard_stats():
         "absent_today": absent_today,
         "attendance_rate": attendance_rate,
         "total_records": total_records,
-        "today_date": datetime.now().strftime("%d %B %Y")
+        "today_date": get_local_now().strftime("%d %B %Y")
     }

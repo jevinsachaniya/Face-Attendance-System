@@ -13,3 +13,5 @@ services:
         generateValue: true
       - key: FLASK_DEBUG
         value: "false"
+      - key: TIMEZONE
+        value: Asia/Kolkata
